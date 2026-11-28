@@ -73,6 +73,17 @@ The ABI revision is a *separate* number: `PASROCM_ABI_REVISION` in
 anything, so a units/library mismatch is a named exception, never a crash. That
 is why an ABI change is safe to make even after 1.0 -- it cannot be silent.
 
+Revisions so far:
+
+| revision | change |
+|---|---|
+| 1 | the initial surface: 7 identity exports plus the rocPRIM primitives |
+| 2 | adds `rocprim_bcast_shaped_{float,half,bf16}`, a numpy-rule broadcast binary op -- middle-axis shapes such as `[N,C,H,W] + [1,C,1,1]`, which `rocprim_bcast_op_*` cannot express |
+
+A revision is a whole-surface statement, so it moves for a removed or renamed
+symbol as well as an added one: rebuild the units and the library together, and
+let the loader say so if they disagree.
+
 Pre-release tags are allowed: `vX.Y.Z-rc.1` publishes the same bytes under a name
 that says "not final". The release workflow compares the tag's base version with
 `VERSION` and rejects anything else.

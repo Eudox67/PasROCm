@@ -235,6 +235,29 @@ You allocate the buffers with `hipMalloc`; the shim allocates and frees
 rocPRIM's temporary storage. The surface is 147 entry points plus 7 identity
 exports, fixed by `src/rocprim/rocprim_shim_abi.inc`.
 
+### Which broadcast to call
+
+Two primitives broadcast, and they are not interchangeable:
+
+- `rocprim_bcast_op_*` wraps the small operand's flat index
+  (`out[i] = op(a[i], b[i mod blen])`). It is right only when that operand is a
+  trailing suffix of the larger one — `[1,16,192] + [192]` — and it needs no
+  shape upload, so it is the cheaper call.
+- `rocprim_bcast_shaped_*` walks the output index one axis at a time, so any
+  pair numpy can broadcast is right, including a middle axis:
+  `[1,3,1,5] + [1,3,1,1]` (a convolution's bias) gives one value per channel
+  row. Pass the three shapes rank-aligned with the output's; the shapes alone
+  say which side is smaller, so there is no reversed op code.
+
+The cyclic form is silently wrong for the middle case — it answers
+`10 20 30 10 20 …` where the correct answer is `10 10 10 10 10 20 …` — so prefer
+the shaped call unless you know the shapes are a trailing suffix.
+
+The shaped primitives arrived in **ABI revision 2**. The units record the
+revision they were generated for and the loader refuses a library built at
+another one, so upgrade the `.so` and the units together: a mismatch is a named
+exception, never a wrong answer. `docs/INSTALL.md` has the details.
+
 ### Getting the shim
 
 **Option A — a pre-built package.** Download
