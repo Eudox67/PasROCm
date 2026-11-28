@@ -56,6 +56,21 @@ jobs:
           fi
           echo "== tag $GITHUB_REF_NAME matches project version $EXPECTED"
 
+      - name: Check the curated release notes are written
+        # docs/releases.md is the only hand-written part of a release's notes;
+        # the rest is generated from the package manifests. Checking it here
+        # fails the run in seconds rather than after the whole matrix, and hands
+        # the section to the publish job as an artifact.
+        run: python3 ci/extract-release-notes.py "$GITHUB_REF_NAME" --out curated/release-notes.md
+
+      - name: Upload the curated notes
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: curated-notes
+          path: curated/release-notes.md
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Plan full matrix
         id: plan
         run: ci/manifest.sh matrix --profile full --github-output
@@ -110,6 +125,12 @@ jobs:
       attestations: write    # store the build provenance statement
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download the curated notes
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: curated-notes
+          path: curated
 
       - name: Download packages
         # No merge: two OSes build the same (line, target) file name, and merging
@@ -284,6 +305,22 @@ jobs:
             dist/SHA256SUMS
           echo "dist/SHA256SUMS.bundle" >> /tmp/assets.txt
           cat dist/SHA256SUMS
+
+      - name: Put what changed ahead of what is inside
+        # The generated notes answer "what is in the box, and what is its hash";
+        # the curated section answers "is this worth taking, and must I rebuild".
+        # A consumer asks the second question first.
+        run: |
+          {
+            echo "## What changed"
+            echo
+            cat curated/release-notes.md
+            echo
+            echo "---"
+            echo
+            cat /tmp/release-notes.md
+          } > /tmp/release-notes.full.md
+          mv /tmp/release-notes.full.md /tmp/release-notes.md
 
       - name: Create release
         env:

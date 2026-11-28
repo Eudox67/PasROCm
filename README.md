@@ -258,6 +258,10 @@ revision they were generated for and the loader refuses a library built at
 another one, so upgrade the `.so` and the units together: a mismatch is a named
 exception, never a wrong answer. `docs/INSTALL.md` has the details.
 
+What changed in each release — and whether it asks anything of you — is recorded
+in [`docs/releases.md`](docs/releases.md). Every release's notes open with that
+section, followed by the tables describing the packages.
+
 ### Getting the shim
 
 **Option A — a pre-built package.** Download
