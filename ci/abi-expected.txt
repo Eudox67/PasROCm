@@ -14,6 +14,9 @@ rocprim_argmax_float
 rocprim_bcast_op_bf16
 rocprim_bcast_op_float
 rocprim_bcast_op_half
+rocprim_bcast_shaped_bf16
+rocprim_bcast_shaped_float
+rocprim_bcast_shaped_half
 rocprim_bernoulli_float
 rocprim_binary_search_int
 rocprim_block_histogram_int

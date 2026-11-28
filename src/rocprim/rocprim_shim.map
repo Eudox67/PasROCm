@@ -73,6 +73,9 @@
     rocprim_bcast_op_float;
     rocprim_bcast_op_half;
     rocprim_bcast_op_bf16;
+    rocprim_bcast_shaped_float;
+    rocprim_bcast_shaped_half;
+    rocprim_bcast_shaped_bf16;
     rocprim_gather_strided_float;
     rocprim_add_half;
     rocprim_add_bf16;

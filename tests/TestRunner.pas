@@ -61,6 +61,7 @@ uses
   , Test_rocsparse 
   , Test_hip_runtime
   , Test_pasrocm_shim_loader
+  , Test_rocprim_bcast_shaped
   ;
 
 type

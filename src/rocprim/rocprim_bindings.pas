@@ -72,7 +72,7 @@ const
     type, a changed enum value. Adding a symbol is also a bump, because the
     strict gate counts. The loader refuses a library whose value differs from
     the one its generated units were built with. }
-  PASROCM_ABI_REVISION = 1;
+  PASROCM_ABI_REVISION = 2;
 
   { Kept for source compatibility only: nothing links against it any more. }
   {$IFDEF MSWINDOWS}
@@ -585,6 +585,60 @@ function rocprim_bcast_op_bf16(
     num_items: csize_t;
     alen: csize_t;
     blen: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+// --- shape-aware broadcast binary ops: out = op(a, b) under numpy rules.
+//     Any axis whose extent is 1 in one operand and > 1 in the output
+//     broadcasts for that operand. Both operands and the output are contiguous
+//     row-major; every shape is rank-aligned with the output's (leading axes of
+//     length 1 are spelled out by the caller), dimcount is the output rank and
+//     must be <= 8. op: 0=add, 1=sub, 2=mul, 3=div - the same codes as
+//     rocprim_bcast_op_*, with no reversed mode: the shapes say which side
+//     broadcasts. Division keeps the historical zero guard (x/0 -> 0) so the
+//     two primitives cannot disagree on it.
+//
+//     Distinct from rocprim_bcast_op_*, which wraps the small operand's flat
+//     index and is therefore only correct for a trailing suffix broadcast. ---
+function rocprim_bcast_shaped_float(
+    d_a: PSingle;
+    d_b: PSingle;
+    d_out: PSingle;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+function rocprim_bcast_shaped_half(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+function rocprim_bcast_shaped_bf16(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
     op: cint32;
     stream: hipStream_t
 ): hipError_t; cdecl;
@@ -2070,6 +2124,57 @@ function rocprim_bcast_op_bf16(
 begin
   PasROCmShimEnsureLoaded;
   Result := rocprim_shim_api.__rocprim_bcast_op_bf16(d_a, d_b, d_out, num_items, alen, blen, op, stream);
+end;
+
+function rocprim_bcast_shaped_float(
+    d_a: PSingle;
+    d_b: PSingle;
+    d_out: PSingle;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+begin
+  PasROCmShimEnsureLoaded;
+  Result := rocprim_shim_api.__rocprim_bcast_shaped_float(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape, dimcount, num_items, op, stream);
+end;
+
+function rocprim_bcast_shaped_half(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+begin
+  PasROCmShimEnsureLoaded;
+  Result := rocprim_shim_api.__rocprim_bcast_shaped_half(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape, dimcount, num_items, op, stream);
+end;
+
+function rocprim_bcast_shaped_bf16(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+begin
+  PasROCmShimEnsureLoaded;
+  Result := rocprim_shim_api.__rocprim_bcast_shaped_bf16(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape, dimcount, num_items, op, stream);
 end;
 
 function rocprim_gather_strided_float(

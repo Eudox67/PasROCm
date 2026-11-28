@@ -1289,6 +1289,186 @@ extern "C" hipError_t rocprim_bcast_op_bf16(
     return bcast_op16_dispatch(d_a, d_b, d_out, num_items, alen, blen, op, true, stream);
 }
 
+// ---------------------------------------------------------------------------
+// Shape-aware broadcast binary ops: out = op(a, b) under numpy rules.
+//
+//     An operand axis of extent 1 broadcasts; both operands and out are
+//     contiguous row-major, the three shapes are rank-aligned with the output's
+//     (leading axes of length 1 spelled out by the caller) and dimcount is the
+//     output rank.
+//
+//     Unlike bcast_op_*, which wraps the small operand's flat index, this walks
+//     the output index one axis at a time: a middle-axis broadcast such as
+//     [1,C,1,W] + [1,C,1,1] is right here and silently wrong in the cyclic form.
+//     FIRE keeps the cyclic kernel for trailing-suffix shapes (it needs no shape
+//     upload at all) and calls this one only when the small operand's shape is
+//     not a suffix.
+// ---------------------------------------------------------------------------
+enum { BCAST_SHAPED_MAX_RANK = 8 };
+
+template <typename T>
+__global__ void bcast_shaped_t(const T* a, const T* b, T* out,
+                               const long long* ashape,
+                               const long long* bshape,
+                               const long long* oshape,
+                               size_t n, int rank, int op)
+{
+    size_t i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    // Decompose the flat output index into per-axis coordinates, then rebuild
+    // each operand's index from the axes that are not broadcast.
+    size_t flat = i;
+    long long ia = 0, ib = 0, sa = 1, sb = 1;
+    for (int d = rank - 1; d >= 0; --d)
+    {
+        long long od = oshape[d];
+        long long c  = (long long)(flat % (size_t)od);
+        flat /= (size_t)od;
+        if (ashape[d] > 1) ia += c * sa;
+        if (bshape[d] > 1) ib += c * sb;
+        sa *= ashape[d];
+        sb *= bshape[d];
+    }
+    float av = (float)a[ia];
+    float bv = (float)b[ib];
+    float r;
+    switch (op)
+    {
+        case 0:  r = av + bv; break;
+        case 1:  r = av - bv; break;
+        case 2:  r = av * bv; break;
+        default: r = (bv != 0.0f) ? av / bv : 0.0f; break;
+    }
+    out[i] = (T)r;
+}
+
+// Rejects anything the kernel would answer wrongly rather than quietly: an
+// operand axis is either 1 or equal to the output's extent (numpy rules), and
+// the element count must be exactly the output volume, or the digit
+// decomposition would re-walk the cube and write duplicated values.
+static hipError_t bcast_shaped_check(
+    const void* a, const void* b, void* out,
+    const long long* ashape, const long long* bshape, const long long* oshape,
+    int dimcount, size_t num_items, int op)
+{
+    if ((a == nullptr) || (b == nullptr) || (out == nullptr) ||
+        (ashape == nullptr) || (bshape == nullptr) || (oshape == nullptr) ||
+        (num_items == 0))
+        return hipErrorInvalidValue;
+    if ((dimcount <= 0) || (dimcount > BCAST_SHAPED_MAX_RANK))
+        return hipErrorInvalidValue;
+    if ((op < 0) || (op > 3))
+        return hipErrorInvalidValue;
+    size_t volume = 1;
+    for (int d = 0; d < dimcount; ++d)
+    {
+        long long od = oshape[d];
+        long long ad = ashape[d];
+        long long bd = bshape[d];
+        if ((od <= 0) || (ad <= 0) || (bd <= 0))
+            return hipErrorInvalidValue;
+        if (((ad != 1) && (ad != od)) || ((bd != 1) && (bd != od)))
+            return hipErrorInvalidValue;
+        volume *= (size_t)od;
+        // Extents are >= 1, so the volume only grows: once it exceeds the
+        // element count it can never match, and this bounds the multiply too.
+        if (volume > num_items)
+            return hipErrorInvalidValue;
+    }
+    if (volume != num_items)
+        return hipErrorInvalidValue;
+    return hipSuccess;
+}
+
+static hipError_t bcast_shaped_launch(
+    const void* a, const void* b, void* out,
+    const long long* ashape, const long long* bshape, const long long* oshape,
+    int dimcount, size_t num_items, int op, int kind, hipStream_t stream)
+{
+    hipError_t err = bcast_shaped_check(a, b, out, ashape, bshape, oshape,
+                                        dimcount, num_items, op);
+    if (err != hipSuccess)
+        return err;
+
+    // One device buffer holds all three shapes end to end; the same
+    // malloc/copy/launch/synchronise/free order as rocprim_gather_strided_float.
+    const size_t ranks = (size_t)dimcount;
+    const size_t shape_bytes = sizeof(long long) * ranks;
+    long long* d_shapes = nullptr;
+    if (hipMalloc((void**)&d_shapes, shape_bytes * 3) != hipSuccess)
+        return hipErrorOutOfMemory;
+    hipMemcpy(d_shapes, ashape, shape_bytes, hipMemcpyHostToDevice);
+    hipMemcpy(d_shapes + ranks, bshape, shape_bytes, hipMemcpyHostToDevice);
+    hipMemcpy(d_shapes + 2 * ranks, oshape, shape_bytes, hipMemcpyHostToDevice);
+    const long long* d_a_shape = d_shapes;
+    const long long* d_b_shape = d_shapes + ranks;
+    const long long* d_o_shape = d_shapes + 2 * ranks;
+
+    // hipGetLastError is sticky per thread, so an unrelated earlier failure (a
+    // texture object refused by the driver, say) would otherwise be reported as
+    // this call's error. Clear it before launching so the value read back
+    // belongs to this kernel.
+    (void)hipGetLastError();
+
+    const size_t blocks = (num_items + 255) / 256;
+    switch (kind)
+    {
+        case 0:
+            hipLaunchKernelGGL((bcast_shaped_t<float>), dim3(blocks), dim3(256), 0,
+                               stream, (const float*)a, (const float*)b, (float*)out,
+                               d_a_shape, d_b_shape, d_o_shape, num_items, dimcount, op);
+            break;
+        case 1:
+            hipLaunchKernelGGL((bcast_shaped_t<__half>), dim3(blocks), dim3(256), 0,
+                               stream, (const __half*)a, (const __half*)b, (__half*)out,
+                               d_a_shape, d_b_shape, d_o_shape, num_items, dimcount, op);
+            break;
+        default:
+            hipLaunchKernelGGL((bcast_shaped_t<hip_bfloat16>), dim3(blocks), dim3(256), 0,
+                               stream, (const hip_bfloat16*)a, (const hip_bfloat16*)b,
+                               (hip_bfloat16*)out, d_a_shape, d_b_shape, d_o_shape,
+                               num_items, dimcount, op);
+            break;
+    }
+    err = hipGetLastError();
+    // The shape buffer is freed below, so the queued kernel must have finished:
+    // synchronise before the free, never after. A kernel fault (bad index, bad
+    // pointer) is deferred to this sync rather than reported at launch, so the
+    // sync status is the device-side verdict on the call.
+    const hipError_t sync_err = hipDeviceSynchronize();
+    if ((err == hipSuccess) && (sync_err != hipSuccess))
+        err = sync_err;
+    hipFree(d_shapes);
+    return err;
+}
+
+extern "C" hipError_t rocprim_bcast_shaped_float(
+    const float* d_a, const float* d_b, float* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream)
+{
+    return bcast_shaped_launch(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape,
+                               dimcount, num_items, op, 0, stream);
+}
+
+extern "C" hipError_t rocprim_bcast_shaped_half(
+    const void* d_a, const void* d_b, void* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream)
+{
+    return bcast_shaped_launch(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape,
+                               dimcount, num_items, op, 1, stream);
+}
+
+extern "C" hipError_t rocprim_bcast_shaped_bf16(
+    const void* d_a, const void* d_b, void* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream)
+{
+    return bcast_shaped_launch(d_a, d_b, d_out, h_ashape, h_bshape, h_oshape,
+                               dimcount, num_items, op, 2, stream);
+}
+
 extern "C" hipError_t rocprim_softmax_strided_float(const float* in, float* out,
                                                     size_t slices, size_t len, size_t inner, hipStream_t stream)
 { LAUNCH_STRIDED(softmax_strided) }

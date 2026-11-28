@@ -330,8 +330,8 @@ var
 begin
   if not EnsureShimOrIgnore then
     Exit;
-  { 7 identity exports + 144 rocPRIM entry points. }
-  AssertEquals('table size', 151, ROCPRIM_SHIM_SYMBOL_COUNT);
+  { 7 identity exports + 147 rocPRIM entry points. }
+  AssertEquals('table size', 154, ROCPRIM_SHIM_SYMBOL_COUNT);
   for Index := 0 to ROCPRIM_SHIM_SYMBOL_COUNT - 1 do
   begin
     AssertTrue('name at ' + IntToStr(Index) + ' is set',

@@ -31,7 +31,7 @@
 /*
  * GENERATED FILE -- do not edit.
  *   Source:    the definitions in rocprim_shim.cpp and
- *              rocprim_shim_math_kernels.cpp, gated by the 151 names in
+ *              rocprim_shim_math_kernels.cpp, gated by the 154 names in
  *              rocprim_shim_abi.inc (which owns the ABI contract).
  *   Generator: ci/gen-shim-header.py
  *   Regenerate: python3 ci/gen-shim-header.py
@@ -61,7 +61,7 @@
 
 /* ABI revision, generated from the spec. A consumer compares this with
  * pasrocm_shim_abi_version() before trusting the prototypes below. */
-#define PASROCM_SHIM_ABI_VERSION 1
+#define PASROCM_SHIM_ABI_VERSION 2
 
 #ifdef __cplusplus
 extern "C" {
@@ -221,6 +221,18 @@ PASROCM_EXPORT hipError_t rocprim_bcast_op_half(
 PASROCM_EXPORT hipError_t rocprim_bcast_op_bf16(
     const void* d_a, const void* d_b, void* d_out,
     size_t num_items, size_t alen, size_t blen, int op, hipStream_t stream);
+PASROCM_EXPORT hipError_t rocprim_bcast_shaped_float(
+    const float* d_a, const float* d_b, float* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream);
+PASROCM_EXPORT hipError_t rocprim_bcast_shaped_half(
+    const void* d_a, const void* d_b, void* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream);
+PASROCM_EXPORT hipError_t rocprim_bcast_shaped_bf16(
+    const void* d_a, const void* d_b, void* d_out,
+    const long long* h_ashape, const long long* h_bshape, const long long* h_oshape,
+    int dimcount, size_t num_items, int op, hipStream_t stream);
 PASROCM_EXPORT hipError_t rocprim_gather_strided_float(
     const float* d_src, float* d_dst,
     const long long* h_shape, const long long* h_strides,

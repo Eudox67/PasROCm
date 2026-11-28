@@ -18,7 +18,7 @@ tar xzf pasrocm-shim-0.1.1-linux-x86_64-rocm-7.2-gfx1100.tar.gz -C pasrocm-shim
 ```text
 lib/libpasrocm_shim_<gfx>.so   the shim; soname equals the file name
 lib/libpasrocm_shim_<gfx>.so.sha256  integrity pin, checked by the loader
-include/rocprim_shim.h         the complete exported C surface (151 symbols)
+include/rocprim_shim.h         the complete exported C surface (154 symbols)
 pascal/*.pas                   the units, including the generated ABI pair
 manifest.json                  provenance: toolchain, rocPRIM version, claims
 SHA256SUMS                     hashes of the files above
@@ -93,7 +93,7 @@ refuses anything that does not belong to this machine:
    the device;
 5. if a `.sha256` sidecar or `PASROCM_SHIM_SHA256` is present, hash the file and
    refuse it on a mismatch;
-6. resolve all 151 entry points, and publish them only if every one resolves.
+6. resolve all 154 entry points, and publish them only if every one resolves.
 
 A wrong library therefore raises `EShimIdentityError` naming both targets,
 instead of launching kernels with the wrong geometry. There is no nil-function
@@ -142,7 +142,7 @@ Edit the specification, not the generated files.
 | 7.2 | 4.2.0 | supported |
 | 10.1 | 4.6.0 | supported |
 
-Everything else in the 151-function surface is available on all three lines.
+Everything else in the 154-function surface is available on all three lines.
 The symbol is always exported, so the gap is visible to the caller at run time
 rather than a missing symbol at load time.
 
@@ -168,7 +168,7 @@ compiler produced this `.so`?" without following symlinks by hand:
  (NEEDED)    Shared library: [libamdhip64.so.7]
 == Loads at runtime:
     libamdhip64.so.7 => /opt/rocm/lib/libamdhip64.so.7
-== rocprim_* exports: 151
+== rocprim_* exports: 154
 == build info: /path/to/PasROCm/src/rocprim/build-info.env
 ```
 

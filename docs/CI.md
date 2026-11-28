@@ -62,8 +62,8 @@ Every package states how far it was proven, in `manifest.json`:
 | field | meaning |
 |---|---|
 | `validation.build` | the shim compiled and passed the export/ABI gate |
-| `validation.abi` | exported surface equals the specification (151) |
-| `validation.load` | the loader found the library and bound all 151 entries |
+| `validation.abi` | exported surface equals the specification (154) |
+| `validation.load` | the loader found the library and bound all 154 entries |
 | `validation.gpu_runtime` | kernels actually executed on the target GPU |
 
 **CDNA artifacts are compile-verified and ABI-checked only.** Nothing in this
@@ -114,6 +114,6 @@ tarball is not.
 | command | what it proves |
 |---|---|
 | `./test.sh` | 1,702 FPCUnit tests, including the loader's refusal paths |
-| `ci/check-abi.sh --strict` | 151 exports, nothing else |
+| `ci/check-abi.sh --strict` | 154 exports, nothing else |
 | `ci/manifest.sh validate` | the data files parse and are consistent |
 | `./src/rocprim/build.sh` | one target builds and links against the SDK |

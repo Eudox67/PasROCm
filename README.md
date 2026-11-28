@@ -31,7 +31,7 @@ library does the work.
 | **rocRAND** | `rocrand` | 33 | host and device random-number generation |
 | **rocFFT** | `rocfft` | 28 | FFT plan creation and execution |
 | **hipRTC** | `hiprtc` | 18 | runtime compilation of HIP kernel source |
-| **rocPRIM** | `rocprim_bindings` | 144 | device, block and warp primitives — see below |
+| **rocPRIM** | `rocprim_bindings` | 147 | device, block and warp primitives — see below |
 
 About 2,800 entry points in total. Every unit is plain Pascal with `cdecl`
 declarations; nothing is generated at run time and nothing needs a wrapper
@@ -44,7 +44,7 @@ object.
   `{$linklib …}` and bind to the shared library ROCm already installed. If you
   have ROCm, you have them — there is nothing extra to build.
 - **rocPRIM needs a shim.** It is C++ templates with no C ABI, so PasROCm ships
-  a small native library per GPU target that exposes 144 primitives, and a
+  a small native library per GPU target that exposes 147 primitives, and a
   Pascal loader that opens the one matching your GPU at run time. That is the
   only part of PasROCm you have to build or download.
 
@@ -204,7 +204,7 @@ same pattern: create a handle or descriptor, allocate with HIP, call, copy back.
 ## rocPRIM and the native shim
 
 rocPRIM is the one library with no C ABI, so it needs
-`libpasrocm_shim_<gfx>.so`. Its 144 primitives are ordinary Pascal calls once the
+`libpasrocm_shim_<gfx>.so`. Its 147 primitives are ordinary Pascal calls once the
 loader has opened the right file:
 
 | primitive | operation |
@@ -221,6 +221,7 @@ loader has opened the right file:
 | `rocprim_segmented_reduce_int` | per-segment reduction |
 | `rocprim_segmented_inclusive_scan_int` | scan that restarts at each segment |
 | `rocprim_histogram_even_int` | equal-width binning |
+| `rocprim_bcast_shaped_float`, `…_half`, `…_bf16` | elementwise op with per-axis (numpy) broadcast extents |
 | `rocprim_block_reduce_int`, `rocprim_warp_reduce_int32` | block- and warp-level variants |
 
 Device-wide entries take the **output pointer first**, then input, count, any
@@ -231,7 +232,7 @@ rocprim_reduce_int(d_out, d_in, num_items, 0, stream);   // 0 = initial value
 ```
 
 You allocate the buffers with `hipMalloc`; the shim allocates and frees
-rocPRIM's temporary storage. The surface is 144 entry points plus 7 identity
+rocPRIM's temporary storage. The surface is 147 entry points plus 7 identity
 exports, fixed by `src/rocprim/rocprim_shim_abi.inc`.
 
 ### Getting the shim

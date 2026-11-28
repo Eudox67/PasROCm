@@ -56,11 +56,11 @@ uses
 
 const
   { Symbols the shim must export: 7 identity + 144 rocPRIM entry points. }
-  ROCPRIM_SHIM_SYMBOL_COUNT = 151;
+  ROCPRIM_SHIM_SYMBOL_COUNT = 154;
 
   { ABI revision this unit was generated for; the loader refuses a
     library whose pasrocm_shim_abi_version() differs. }
-  ROCPRIM_SHIM_ABI_VERSION = 1;
+  ROCPRIM_SHIM_ABI_VERSION = 2;
 
   { Indexes of the identity exports. They are the first declarations in the
     specification because the loader must call them before it can trust the
@@ -580,6 +580,60 @@ var
     num_items: csize_t;
     alen: csize_t;
     blen: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+// --- shape-aware broadcast binary ops: out = op(a, b) under numpy rules.
+//     Any axis whose extent is 1 in one operand and > 1 in the output
+//     broadcasts for that operand. Both operands and the output are contiguous
+//     row-major; every shape is rank-aligned with the output's (leading axes of
+//     length 1 are spelled out by the caller), dimcount is the output rank and
+//     must be <= 8. op: 0=add, 1=sub, 2=mul, 3=div - the same codes as
+//     rocprim_bcast_op_*, with no reversed mode: the shapes say which side
+//     broadcasts. Division keeps the historical zero guard (x/0 -> 0) so the
+//     two primitives cannot disagree on it.
+//
+//     Distinct from rocprim_bcast_op_*, which wraps the small operand's flat
+//     index and is therefore only correct for a trailing suffix broadcast. ---
+  __rocprim_bcast_shaped_float: function(
+    d_a: PSingle;
+    d_b: PSingle;
+    d_out: PSingle;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+  __rocprim_bcast_shaped_half: function(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
+    op: cint32;
+    stream: hipStream_t
+): hipError_t; cdecl;
+
+
+  __rocprim_bcast_shaped_bf16: function(
+    d_a: Pointer;
+    d_b: Pointer;
+    d_out: Pointer;
+    h_ashape: PInt64;
+    h_bshape: PInt64;
+    h_oshape: PInt64;
+    dimcount: cint32;
+    num_items: csize_t;
     op: cint32;
     stream: hipStream_t
 ): hipError_t; cdecl;
@@ -1442,6 +1496,9 @@ const
     'rocprim_bcast_op_float',
     'rocprim_bcast_op_half',
     'rocprim_bcast_op_bf16',
+    'rocprim_bcast_shaped_float',
+    'rocprim_bcast_shaped_half',
+    'rocprim_bcast_shaped_bf16',
     'rocprim_gather_strided_float',
     'rocprim_add_half',
     'rocprim_add_bf16',
@@ -1613,87 +1670,90 @@ initialization
   SHIM_SYMBOL_SLOTS[66] := PPointer(@__rocprim_bcast_op_float);
   SHIM_SYMBOL_SLOTS[67] := PPointer(@__rocprim_bcast_op_half);
   SHIM_SYMBOL_SLOTS[68] := PPointer(@__rocprim_bcast_op_bf16);
-  SHIM_SYMBOL_SLOTS[69] := PPointer(@__rocprim_gather_strided_float);
-  SHIM_SYMBOL_SLOTS[70] := PPointer(@__rocprim_add_half);
-  SHIM_SYMBOL_SLOTS[71] := PPointer(@__rocprim_add_bf16);
-  SHIM_SYMBOL_SLOTS[72] := PPointer(@__rocprim_sub_half);
-  SHIM_SYMBOL_SLOTS[73] := PPointer(@__rocprim_sub_bf16);
-  SHIM_SYMBOL_SLOTS[74] := PPointer(@__rocprim_mul_half);
-  SHIM_SYMBOL_SLOTS[75] := PPointer(@__rocprim_mul_bf16);
-  SHIM_SYMBOL_SLOTS[76] := PPointer(@__rocprim_sum_float);
-  SHIM_SYMBOL_SLOTS[77] := PPointer(@__rocprim_fill_float);
-  SHIM_SYMBOL_SLOTS[78] := PPointer(@__rocprim_softmax_float);
-  SHIM_SYMBOL_SLOTS[79] := PPointer(@__rocprim_softmax_bwd_float);
-  SHIM_SYMBOL_SLOTS[80] := PPointer(@__rocprim_logsoftmax_float);
-  SHIM_SYMBOL_SLOTS[81] := PPointer(@__rocprim_logsoftmax_bwd_float);
-  SHIM_SYMBOL_SLOTS[82] := PPointer(@__rocprim_cumsum_float);
-  SHIM_SYMBOL_SLOTS[83] := PPointer(@__rocprim_softmax_strided_float);
-  SHIM_SYMBOL_SLOTS[84] := PPointer(@__rocprim_cumsum_strided_float);
-  SHIM_SYMBOL_SLOTS[85] := PPointer(@__rocprim_transpose_float);
-  SHIM_SYMBOL_SLOTS[86] := PPointer(@__rocprim_topk_float);
-  SHIM_SYMBOL_SLOTS[87] := PPointer(@__rocprim_rowsum_float);
-  SHIM_SYMBOL_SLOTS[88] := PPointer(@__rocprim_rowmax_float);
-  SHIM_SYMBOL_SLOTS[89] := PPointer(@__rocprim_rowmin_float);
-  SHIM_SYMBOL_SLOTS[90] := PPointer(@__rocprim_repeat_interleave_float);
-  SHIM_SYMBOL_SLOTS[91] := PPointer(@__rocprim_convert_f16_to_f32);
-  SHIM_SYMBOL_SLOTS[92] := PPointer(@__rocprim_convert_f32_to_f16);
-  SHIM_SYMBOL_SLOTS[93] := PPointer(@__rocprim_convert_bf16_to_f32);
-  SHIM_SYMBOL_SLOTS[94] := PPointer(@__rocprim_convert_f32_to_bf16);
-  SHIM_SYMBOL_SLOTS[95] := PPointer(@__rocprim_scatter_float);
-  SHIM_SYMBOL_SLOTS[96] := PPointer(@__rocprim_inclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[97] := PPointer(@__rocprim_deterministic_inclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[98] := PPointer(@__rocprim_exclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[99] := PPointer(@__rocprim_deterministic_exclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[100] := PPointer(@__rocprim_radix_sort_keys_int);
-  SHIM_SYMBOL_SLOTS[101] := PPointer(@__rocprim_transform_int);
-  SHIM_SYMBOL_SLOTS[102] := PPointer(@__rocprim_partition_int);
-  SHIM_SYMBOL_SLOTS[103] := PPointer(@__rocprim_select_int);
-  SHIM_SYMBOL_SLOTS[104] := PPointer(@__rocprim_reduce_by_key_int);
-  SHIM_SYMBOL_SLOTS[105] := PPointer(@__rocprim_inclusive_scan_by_key_int);
-  SHIM_SYMBOL_SLOTS[106] := PPointer(@__rocprim_exclusive_scan_by_key_int);
-  SHIM_SYMBOL_SLOTS[107] := PPointer(@__rocprim_histogram_even_int);
-  SHIM_SYMBOL_SLOTS[108] := PPointer(@__rocprim_merge_int);
-  SHIM_SYMBOL_SLOTS[109] := PPointer(@__rocprim_radix_sort_keys_int_io);
-  SHIM_SYMBOL_SLOTS[110] := PPointer(@__rocprim_unique_int);
-  SHIM_SYMBOL_SLOTS[111] := PPointer(@__rocprim_copy_int);
-  SHIM_SYMBOL_SLOTS[112] := PPointer(@__rocprim_fill_int);
-  SHIM_SYMBOL_SLOTS[113] := PPointer(@__rocprim_adjacent_difference_int);
-  SHIM_SYMBOL_SLOTS[114] := PPointer(@__rocprim_adjacent_find_int);
-  SHIM_SYMBOL_SLOTS[115] := PPointer(@__rocprim_merge_inplace_int);
-  SHIM_SYMBOL_SLOTS[116] := PPointer(@__rocprim_binary_search_int);
-  SHIM_SYMBOL_SLOTS[117] := PPointer(@__rocprim_find_end_int);
-  SHIM_SYMBOL_SLOTS[118] := PPointer(@__rocprim_find_first_of_int);
-  SHIM_SYMBOL_SLOTS[119] := PPointer(@__rocprim_merge_sort_keys_int);
-  SHIM_SYMBOL_SLOTS[120] := PPointer(@__rocprim_nth_element_int);
-  SHIM_SYMBOL_SLOTS[121] := PPointer(@__rocprim_partial_sort_copy_int);
-  SHIM_SYMBOL_SLOTS[122] := PPointer(@__rocprim_radix_sort_keys_int_asc);
-  SHIM_SYMBOL_SLOTS[123] := PPointer(@__rocprim_radix_sort_pairs_int);
-  SHIM_SYMBOL_SLOTS[124] := PPointer(@__rocprim_partial_sort_int);
-  SHIM_SYMBOL_SLOTS[125] := PPointer(@__rocprim_run_length_encode_int);
-  SHIM_SYMBOL_SLOTS[126] := PPointer(@__rocprim_run_length_encode_non_trivial_runs_int);
-  SHIM_SYMBOL_SLOTS[127] := PPointer(@__rocprim_search_int);
-  SHIM_SYMBOL_SLOTS[128] := PPointer(@__rocprim_search_n_int);
-  SHIM_SYMBOL_SLOTS[129] := PPointer(@__rocprim_segmented_reduce_int);
-  SHIM_SYMBOL_SLOTS[130] := PPointer(@__rocprim_segmented_inclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[131] := PPointer(@__rocprim_segmented_exclusive_scan_int);
-  SHIM_SYMBOL_SLOTS[132] := PPointer(@__rocprim_segmented_radix_sort_keys_int);
-  SHIM_SYMBOL_SLOTS[133] := PPointer(@__rocprim_segmented_radix_sort_pairs_int);
-  SHIM_SYMBOL_SLOTS[134] := PPointer(@__rocprim_radix_sort_keys_desc_int);
-  SHIM_SYMBOL_SLOTS[135] := PPointer(@__rocprim_radix_sort_pairs_desc_int);
-  SHIM_SYMBOL_SLOTS[136] := PPointer(@__rocprim_segmented_radix_sort_keys_desc_int);
-  SHIM_SYMBOL_SLOTS[137] := PPointer(@__rocprim_numeric_limits_int_min);
-  SHIM_SYMBOL_SLOTS[138] := PPointer(@__rocprim_numeric_limits_int_max);
-  SHIM_SYMBOL_SLOTS[139] := PPointer(@__rocprim_numeric_limits_float_epsilon);
-  SHIM_SYMBOL_SLOTS[140] := PPointer(@__rocprim_numeric_limits_float_infinity);
-  SHIM_SYMBOL_SLOTS[141] := PPointer(@__rocprim_numeric_limits_float_nan);
-  SHIM_SYMBOL_SLOTS[142] := PPointer(@__rocprim_argmax_float);
-  SHIM_SYMBOL_SLOTS[143] := PPointer(@__rocprim_gt_float);
-  SHIM_SYMBOL_SLOTS[144] := PPointer(@__rocprim_lt_float);
-  SHIM_SYMBOL_SLOTS[145] := PPointer(@__rocprim_eq_float);
-  SHIM_SYMBOL_SLOTS[146] := PPointer(@__rocprim_ge_float);
-  SHIM_SYMBOL_SLOTS[147] := PPointer(@__rocprim_le_float);
-  SHIM_SYMBOL_SLOTS[148] := PPointer(@__rocprim_ne_float);
-  SHIM_SYMBOL_SLOTS[149] := PPointer(@__rocprim_where_float);
-  SHIM_SYMBOL_SLOTS[150] := PPointer(@__rocprim_maskedfill_float);
+  SHIM_SYMBOL_SLOTS[69] := PPointer(@__rocprim_bcast_shaped_float);
+  SHIM_SYMBOL_SLOTS[70] := PPointer(@__rocprim_bcast_shaped_half);
+  SHIM_SYMBOL_SLOTS[71] := PPointer(@__rocprim_bcast_shaped_bf16);
+  SHIM_SYMBOL_SLOTS[72] := PPointer(@__rocprim_gather_strided_float);
+  SHIM_SYMBOL_SLOTS[73] := PPointer(@__rocprim_add_half);
+  SHIM_SYMBOL_SLOTS[74] := PPointer(@__rocprim_add_bf16);
+  SHIM_SYMBOL_SLOTS[75] := PPointer(@__rocprim_sub_half);
+  SHIM_SYMBOL_SLOTS[76] := PPointer(@__rocprim_sub_bf16);
+  SHIM_SYMBOL_SLOTS[77] := PPointer(@__rocprim_mul_half);
+  SHIM_SYMBOL_SLOTS[78] := PPointer(@__rocprim_mul_bf16);
+  SHIM_SYMBOL_SLOTS[79] := PPointer(@__rocprim_sum_float);
+  SHIM_SYMBOL_SLOTS[80] := PPointer(@__rocprim_fill_float);
+  SHIM_SYMBOL_SLOTS[81] := PPointer(@__rocprim_softmax_float);
+  SHIM_SYMBOL_SLOTS[82] := PPointer(@__rocprim_softmax_bwd_float);
+  SHIM_SYMBOL_SLOTS[83] := PPointer(@__rocprim_logsoftmax_float);
+  SHIM_SYMBOL_SLOTS[84] := PPointer(@__rocprim_logsoftmax_bwd_float);
+  SHIM_SYMBOL_SLOTS[85] := PPointer(@__rocprim_cumsum_float);
+  SHIM_SYMBOL_SLOTS[86] := PPointer(@__rocprim_softmax_strided_float);
+  SHIM_SYMBOL_SLOTS[87] := PPointer(@__rocprim_cumsum_strided_float);
+  SHIM_SYMBOL_SLOTS[88] := PPointer(@__rocprim_transpose_float);
+  SHIM_SYMBOL_SLOTS[89] := PPointer(@__rocprim_topk_float);
+  SHIM_SYMBOL_SLOTS[90] := PPointer(@__rocprim_rowsum_float);
+  SHIM_SYMBOL_SLOTS[91] := PPointer(@__rocprim_rowmax_float);
+  SHIM_SYMBOL_SLOTS[92] := PPointer(@__rocprim_rowmin_float);
+  SHIM_SYMBOL_SLOTS[93] := PPointer(@__rocprim_repeat_interleave_float);
+  SHIM_SYMBOL_SLOTS[94] := PPointer(@__rocprim_convert_f16_to_f32);
+  SHIM_SYMBOL_SLOTS[95] := PPointer(@__rocprim_convert_f32_to_f16);
+  SHIM_SYMBOL_SLOTS[96] := PPointer(@__rocprim_convert_bf16_to_f32);
+  SHIM_SYMBOL_SLOTS[97] := PPointer(@__rocprim_convert_f32_to_bf16);
+  SHIM_SYMBOL_SLOTS[98] := PPointer(@__rocprim_scatter_float);
+  SHIM_SYMBOL_SLOTS[99] := PPointer(@__rocprim_inclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[100] := PPointer(@__rocprim_deterministic_inclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[101] := PPointer(@__rocprim_exclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[102] := PPointer(@__rocprim_deterministic_exclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[103] := PPointer(@__rocprim_radix_sort_keys_int);
+  SHIM_SYMBOL_SLOTS[104] := PPointer(@__rocprim_transform_int);
+  SHIM_SYMBOL_SLOTS[105] := PPointer(@__rocprim_partition_int);
+  SHIM_SYMBOL_SLOTS[106] := PPointer(@__rocprim_select_int);
+  SHIM_SYMBOL_SLOTS[107] := PPointer(@__rocprim_reduce_by_key_int);
+  SHIM_SYMBOL_SLOTS[108] := PPointer(@__rocprim_inclusive_scan_by_key_int);
+  SHIM_SYMBOL_SLOTS[109] := PPointer(@__rocprim_exclusive_scan_by_key_int);
+  SHIM_SYMBOL_SLOTS[110] := PPointer(@__rocprim_histogram_even_int);
+  SHIM_SYMBOL_SLOTS[111] := PPointer(@__rocprim_merge_int);
+  SHIM_SYMBOL_SLOTS[112] := PPointer(@__rocprim_radix_sort_keys_int_io);
+  SHIM_SYMBOL_SLOTS[113] := PPointer(@__rocprim_unique_int);
+  SHIM_SYMBOL_SLOTS[114] := PPointer(@__rocprim_copy_int);
+  SHIM_SYMBOL_SLOTS[115] := PPointer(@__rocprim_fill_int);
+  SHIM_SYMBOL_SLOTS[116] := PPointer(@__rocprim_adjacent_difference_int);
+  SHIM_SYMBOL_SLOTS[117] := PPointer(@__rocprim_adjacent_find_int);
+  SHIM_SYMBOL_SLOTS[118] := PPointer(@__rocprim_merge_inplace_int);
+  SHIM_SYMBOL_SLOTS[119] := PPointer(@__rocprim_binary_search_int);
+  SHIM_SYMBOL_SLOTS[120] := PPointer(@__rocprim_find_end_int);
+  SHIM_SYMBOL_SLOTS[121] := PPointer(@__rocprim_find_first_of_int);
+  SHIM_SYMBOL_SLOTS[122] := PPointer(@__rocprim_merge_sort_keys_int);
+  SHIM_SYMBOL_SLOTS[123] := PPointer(@__rocprim_nth_element_int);
+  SHIM_SYMBOL_SLOTS[124] := PPointer(@__rocprim_partial_sort_copy_int);
+  SHIM_SYMBOL_SLOTS[125] := PPointer(@__rocprim_radix_sort_keys_int_asc);
+  SHIM_SYMBOL_SLOTS[126] := PPointer(@__rocprim_radix_sort_pairs_int);
+  SHIM_SYMBOL_SLOTS[127] := PPointer(@__rocprim_partial_sort_int);
+  SHIM_SYMBOL_SLOTS[128] := PPointer(@__rocprim_run_length_encode_int);
+  SHIM_SYMBOL_SLOTS[129] := PPointer(@__rocprim_run_length_encode_non_trivial_runs_int);
+  SHIM_SYMBOL_SLOTS[130] := PPointer(@__rocprim_search_int);
+  SHIM_SYMBOL_SLOTS[131] := PPointer(@__rocprim_search_n_int);
+  SHIM_SYMBOL_SLOTS[132] := PPointer(@__rocprim_segmented_reduce_int);
+  SHIM_SYMBOL_SLOTS[133] := PPointer(@__rocprim_segmented_inclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[134] := PPointer(@__rocprim_segmented_exclusive_scan_int);
+  SHIM_SYMBOL_SLOTS[135] := PPointer(@__rocprim_segmented_radix_sort_keys_int);
+  SHIM_SYMBOL_SLOTS[136] := PPointer(@__rocprim_segmented_radix_sort_pairs_int);
+  SHIM_SYMBOL_SLOTS[137] := PPointer(@__rocprim_radix_sort_keys_desc_int);
+  SHIM_SYMBOL_SLOTS[138] := PPointer(@__rocprim_radix_sort_pairs_desc_int);
+  SHIM_SYMBOL_SLOTS[139] := PPointer(@__rocprim_segmented_radix_sort_keys_desc_int);
+  SHIM_SYMBOL_SLOTS[140] := PPointer(@__rocprim_numeric_limits_int_min);
+  SHIM_SYMBOL_SLOTS[141] := PPointer(@__rocprim_numeric_limits_int_max);
+  SHIM_SYMBOL_SLOTS[142] := PPointer(@__rocprim_numeric_limits_float_epsilon);
+  SHIM_SYMBOL_SLOTS[143] := PPointer(@__rocprim_numeric_limits_float_infinity);
+  SHIM_SYMBOL_SLOTS[144] := PPointer(@__rocprim_numeric_limits_float_nan);
+  SHIM_SYMBOL_SLOTS[145] := PPointer(@__rocprim_argmax_float);
+  SHIM_SYMBOL_SLOTS[146] := PPointer(@__rocprim_gt_float);
+  SHIM_SYMBOL_SLOTS[147] := PPointer(@__rocprim_lt_float);
+  SHIM_SYMBOL_SLOTS[148] := PPointer(@__rocprim_eq_float);
+  SHIM_SYMBOL_SLOTS[149] := PPointer(@__rocprim_ge_float);
+  SHIM_SYMBOL_SLOTS[150] := PPointer(@__rocprim_le_float);
+  SHIM_SYMBOL_SLOTS[151] := PPointer(@__rocprim_ne_float);
+  SHIM_SYMBOL_SLOTS[152] := PPointer(@__rocprim_where_float);
+  SHIM_SYMBOL_SLOTS[153] := PPointer(@__rocprim_maskedfill_float);
 
 end.
