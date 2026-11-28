@@ -61,7 +61,7 @@ jobs:
         # the rest is generated from the package manifests. Checking it here
         # fails the run in seconds rather than after the whole matrix, and hands
         # the section to the publish job as an artifact.
-        run: python3 ci/extract-release-notes.py "$GITHUB_REF_NAME" --out curated/release-notes.md
+        run: ci/extract-release-notes.sh "$GITHUB_REF_NAME" --out curated/release-notes.md
 
       - name: Upload the curated notes
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

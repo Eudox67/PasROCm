@@ -7,12 +7,12 @@ order, and what a release package contains.
 ## What a package contains
 
 The asset is named `pasrocm-shim-<version>-linux-x86_64-rocm-<line>-<gfx>.tar.gz`,
-for example `pasrocm-shim-0.1.1-linux-x86_64-rocm-7.2-gfx1100.tar.gz`. It has no
+for example `pasrocm-shim-0.2.0-linux-x86_64-rocm-7.2-gfx1100.tar.gz`. It has no
 top-level directory, so unpack it into one:
 
 ```bash
 mkdir pasrocm-shim
-tar xzf pasrocm-shim-0.1.1-linux-x86_64-rocm-7.2-gfx1100.tar.gz -C pasrocm-shim
+tar xzf pasrocm-shim-0.2.0-linux-x86_64-rocm-7.2-gfx1100.tar.gz -C pasrocm-shim
 ```
 
 ```text

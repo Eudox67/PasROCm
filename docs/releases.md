@@ -11,7 +11,7 @@ The release workflow refuses a tag with no matching section, so the two cannot
 drift, and the section becomes the opening of that release's notes — the tables
 after it describe the bytes, this describes the release.
 
-## Unreleased
+## v0.2.0
 
 **ABI revision 2.** Action: rebuild the shim and the units together. The loader
 refuses a library whose revision differs from the one its units were generated

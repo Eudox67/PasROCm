@@ -98,7 +98,7 @@ can be made to compile.
 1. assert the tag equals the version in the project file (a tag is never the
    only place a version lives);
 2. refuse a tag whose release has no curated section in `docs/releases.md`
-   (`ci/extract-release-notes.py`) — checked here, so a forgotten section fails
+   (`ci/extract-release-notes.sh`) — checked here, so a forgotten section fails
    in seconds instead of after the matrix;
 3. build every (configuration, target) pair from the data files;
 4. refuse any package whose `abi` validation is 0;
